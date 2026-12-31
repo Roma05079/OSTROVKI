@@ -53,7 +53,7 @@ body.px{font-family:"Courier New",ui-monospace,monospace;font-weight:700;--p:#fd
 <div id="top" class="ui"><b class="name">Островки</b><button id="gear" aria-label="Настройки"></button><div id="stats"></div></div><div id="pw" class="ui"><input type="password" placeholder="Введите пароль"><button>OK</button><button>Закрыть</button></div><div id="sheet" class="ui"></div><div id="bar" class="ui"></div><div id="joy"><i></i></div><div id="arrows"><button aria-label="Вперёд"><svg viewBox="0 0 24 24"><path d="M12 5l8 12H4z"/></svg></button><button aria-label="Влево"><svg viewBox="0 0 24 24"><path d="M5 12l12-8v16z"/></svg></button><button aria-label="Назад"><svg viewBox="0 0 24 24"><path d="M12 19L4 7h16z"/></svg></button><button aria-label="Вправо"><svg viewBox="0 0 24 24"><path d="M19 12L7 20V4z"/></svg></button></div><div id="nav"><button aria-label="Ближе"><svg viewBox="0 0 24 24"><path d="M12 5l8 12H4z"/></svg></button><button aria-label="Повернуть влево"><svg viewBox="0 0 24 24"><path d="M5 12l12-8v16z"/></svg></button><button aria-label="Дальше"><svg viewBox="0 0 24 24"><path d="M12 19L4 7h16z"/></svg></button><button aria-label="Повернуть вправо"><svg viewBox="0 0 24 24"><path d="M19 12L7 20V4z"/></svg></button></div><button id="leave">Выйти из роли</button><button id="done">Готово</button><button id="exit">Выйти из TV</button>
 <script>
 function showErr(t){let d=document.getElementById('err');if(!d){d=document.createElement('div');d.id='err';d.style.cssText='position:fixed;left:10px;right:10px;top:80px;z-index:99;background:#fff;color:#111;padding:14px;border-radius:14px;font:14px system-ui';const m=document.createElement('p'),b=document.createElement('button');b.textContent='Начать с чистого города (старый сохранится в запасе)';b.style.cssText='font:inherit;padding:12px;margin-top:10px';
-b.onclick=()=>{try{const k='ostrovki3',v=localStorage.getItem(k);if(v)localStorage.setItem(k+'_backup',v);window.noSave=1;localStorage.removeItem(k)}catch(e){}location.reload()};d.append(m,b);document.body.append(d)}d.firstChild.textContent='Ошибка игры, пришлите фото: '+t}
+b.onclick=()=>{window.noSave=1;const k='ostrovki3';try{localStorage.setItem(k+'_backup',(window.KV?KV.get(k):localStorage.getItem(k))||'')}catch(e){}try{localStorage.removeItem(k)}catch(e){}(window.KV?KV.del(k):Promise.resolve()).then(()=>location.reload())};d.append(m,b);document.body.append(d)}d.firstChild.textContent='Ошибка игры, пришлите фото: '+t}
 addEventListener('error',e=>showErr(e.message?e.message+' (строка '+e.lineno+')':'не загрузился файл из интернета, обновите страницу'),true);
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
@@ -134,7 +134,16 @@ const cells=i=>{const a=[];for(let x=-3;x<4;x++)for(let z=-3;z<4;z++)if(has(i,x,
 const edgeOk=(i,x,z,d)=>has(i,x,z)||(d?has(i,x-1,z):has(i,x,z-1));
 const KEY='ostrovki3';
 const fresh=()=>({money:2500,t:10,speed:1,w:0,isl:[{s:1,r:{'-2,1,0':2,'-1,1,0':2,'0,1,0':2,'1,1,0':2,'2,1,0':2},b:[{k:K('Пятиэтажка'),v:0,l:1,r:12,x:-1,z:0},{k:K('Продукты'),v:0,l:1,r:0,x:0,z:0},{k:K('Ветряк'),v:0,l:1,r:0,x:1,z:-1},{k:K('Скважина'),v:0,l:1,r:0,x:1,z:0}]}]});
-let S=fresh();try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.isl)S=d}catch(e){}
+const KV=window.KV={db:null,mem:{},err:'',ready:0,
+get(k){if(k in this.mem)return this.mem[k];try{return localStorage.getItem(k)}catch(e){this.err=e.name;return null}},
+idb(k,v){return new Promise(ok=>{try{const t=this.db.transaction('s','readwrite');v==null?t.objectStore('s').delete(k):t.objectStore('s').put(v,k);t.oncomplete=()=>ok(true);t.onerror=t.onabort=()=>ok(false)}catch(e){ok(false)}})},
+set(k,v){this.mem[k]=v;let ls=false;try{localStorage.setItem(k,v);ls=true;this.err=''}catch(e){this.err=e.name}return this.idb(k,v).then(x=>x||ls)},
+del(k){this.mem[k]=null;try{localStorage.removeItem(k)}catch(e){}return this.idb(k,null)},
+init(keys,done){let end=()=>{end=()=>{};this.ready=1;done()};setTimeout(()=>end(),2000);
+const time=v=>{try{const d=JSON.parse(v);return d.ts||d.t0||0}catch(e){return -1}};
+try{const o=indexedDB.open('ostrovki',1);o.onupgradeneeded=()=>o.result.createObjectStore('s');o.onerror=()=>end();
+o.onsuccess=()=>{this.db=o.result;const st=this.db.transaction('s').objectStore('s');let n=keys.length;keys.forEach(k=>{const r=st.get(k);r.onsuccess=r.onerror=()=>{const a=r.result,b=this.get(k);if(a&&(!b||time(a)>time(b)))this.mem[k]=a;if(!--n)end()}})}}catch(e){end()}}};
+let S=fresh();try{const d=JSON.parse(KV.get(KEY));if(d&&d.isl)S=d}catch(e){}
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(55,1,.5,500),rd=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 rd.setPixelRatio(Math.min(devicePixelRatio,1.5));rd.shadowMap.enabled=true;document.body.prepend(rd.domElement);
 scene.fog=new THREE.Fog(0x9fd0e8,50,170);
@@ -402,7 +411,7 @@ add(d0()>6&&roads()<4,'Мало дорог','Дороги',8);e.q=q;e.happy=Math
 e.inc=3+Math.round(e.work*(.4+e.happy/100)*(S.w==1&&c['Ферма']?1.1:1)-e.up);if(e.inc<3)e.inc=3;if(S.noob)e.inc*=1.05;E=e}
 const d0=()=>S.isl.reduce((a,d)=>a+d.b.length,0),roads=()=>S.isl.reduce((a,d)=>a+Object.keys(d.r).length,0);
 const pack=()=>JSON.stringify(S,(k,v)=>['m','on','win','lights','I','sp','sy','anim','left','truck'].includes(k)?undefined:v);
-const save=()=>{if(window.noSave)return;try{localStorage.setItem(KEY,JSON.stringify(S,(k,v)=>['m','on','win','lights','anim','left'].includes(k)?undefined:v))}catch(e){}};
+const save=()=>{if(window.noSave||!KV.ready)return;try{S.ts=Date.now();KV.set(KEY,JSON.stringify(S,(k,v)=>['m','on','win','lights','anim','left'].includes(k)?undefined:v))}catch(e){KV.err=e.message}};
 function news(t){S.log=[t,...(S.log||[])].slice(0,6);if(!S.quiet)say(t)}
 function ruin(b){b.broken=1;b.r=0;delete b.fire}
 let shake=0,storm=null,age=0;
@@ -450,8 +459,8 @@ if(tab=='set'){const h=document.createElement('b');h.className='name';h.textCont
 [['Громкость музыки','mv'],['Громкость звуков','sv']].forEach(([n,k])=>{const l=document.createElement('div');l.innerHTML=ic(k)+' '+n;row([l]);const r=document.createElement('input');r.type='range';r.max=100;r.value=S[k]??60;r.oninput=()=>{S[k]=+r.value;audio();vol();save()};row([r])});
 [['Опасность города','danger'],['Вечный день (без смены дня и ночи)','still'],['Без теней (для слабых телефонов)','low'],['Скрыть уведомления','quiet'],['Облегчённый режим (меньше лагов)','lite'],['Режим новичка','noob']].forEach(([n,k])=>row([btn(`${ic(k)} ${n}: ${S[k]?'вкл':'выкл'}`,()=>{S[k]=!S[k];apply();scene.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>m.needsUpdate=true)});save();sheet()},S[k])]))}
 if(tab=='set'){row([btn(ic('danger')+' АВАРИЙНЫЙ РЕЖИМ: '+(S.sos?'вкл':'выкл'),()=>{S.sos=!S.sos;save();sheet()},S.sos),btn(ic('ppl')+' Игра жителя: '+(FP?'вкл':'выкл'),()=>{setFP(!FP);tab='';sheet()},!!FP)]);
-text('Сохранения города');for(let n=1;n<4;n++){let d=null;try{d=JSON.parse(localStorage.getItem('ostrovki_slot'+n))}catch(e){}
-text(`Слот ${n}: ${d?d.when+', зданий '+d.city.isl.reduce((a,i)=>a+i.b.length,0):'пусто'}`);row([btn('Сохранить',()=>{try{localStorage.setItem('ostrovki_slot'+n,JSON.stringify({when:new Date().toLocaleString('ru'),city:JSON.parse(pack())}));say('Город сохранён')}catch(e){say('Браузер не даёт сохранить. Скопируйте код города')}sheet()}),...(d?[btn('Загрузить',()=>load(d.city)),btn('Удалить',()=>{try{localStorage.removeItem('ostrovki_slot'+n)}catch(e){}sheet()})]:[])])}
+text('Сохранения города');for(let n=1;n<4;n++){let d=null;try{d=JSON.parse(KV.get('ostrovki_slot'+n))}catch(e){}
+text(`Слот ${n}: ${d?d.when+', зданий '+d.city.isl.reduce((a,i)=>a+i.b.length,0):'пусто'}`);row([btn('Сохранить',()=>{let v;try{v=JSON.stringify({t0:Date.now(),when:new Date().toLocaleString('ru'),city:JSON.parse(pack())})}catch(e){return say('Ошибка игры: '+e.message)}KV.set('ostrovki_slot'+n,v).then(ok=>{say(ok?'Город сохранён':'Не сохранилось ('+KV.err+'). Скопируйте код города');sheet()})}),...(d?[btn('Загрузить',()=>load(d.city)),btn('Удалить',()=>{KV.del('ostrovki_slot'+n);sheet()})]:[])])}
 const a=document.createElement('textarea');a.placeholder='Код города (только цифры)';a.rows=4;a.inputMode='numeric';a.style.width='100%';const img=document.createElement('img');img.alt='QR-код города';img.style.cssText='display:none;width:100%;max-width:340px;margin:auto;background:#fff;border-radius:8px';
 row([btn('QR-код',()=>{try{const q=qrcode(0,'L');q.addData(LINK+'#c-','Byte');q.addData(enc(),'Numeric');q.make();img.src=q.createDataURL(4,16);img.style.display='block'}catch(e){say('QR не получился: город слишком большой или нет интернета')}}),btn('Цифровой код',()=>{a.value=enc();a.select();try{navigator.clipboard.writeText(a.value).then(()=>say('Код скопирован'),()=>{})}catch(e){}}),btn('Загрузить по коду',()=>{try{load(dec(a.value))}catch(e){say('Код не подходит')}})]);row([img]);row([a]);
 text('Мои машины и жители');for(const[list,car]of[[S.cars||[],1],[S.men||[],0]])list.forEach(c=>row([btn(`${ic(car?'car':'ppl')} ${car?cname(c.id):pname(c.id)}: ${c.off?'вернуть':'убрать'}`,()=>{c.off=!c.off;fleetBuild();save();sheet()},!c.off)]));if(!(S.cars||[]).length&&!(S.men||[]).length)text('Пока никого не куплено.')}
@@ -616,4 +625,7 @@ tor.visible=!!storm;if(storm){storm.t-=dt;tor.position.set(storm.x+(6-storm.t)*4
 look.lerp(goal,.1);if(S.pixel)goal.x+=nv[0]*dt*14;else th+=nv[0]*dt*1.4;dist=Math.max(9,Math.min(90,dist+nv[1]*dt*22));const r=dist*(cam.aspect<1?1.3:1);cam.position.set(look.x+r*Math.sin(th)*Math.sin(ph),r*Math.cos(ph),look.z+r*Math.cos(th)*Math.sin(ph));cam.lookAt(look);fpCam(dt);if(shake>0){shake-=dt;cam.position.x+=(Math.random()-.5)*.8;cam.position.y+=(Math.random()-.5)*.8}if(S.pixel)draw2d(L);else rd.render(scene,cam)}
 requestAnimationFrame(loop);
 apply();
+KV.init([KEY,'ostrovki_slot1','ostrovki_slot2','ostrovki_slot3'],()=>{const v=KV.mem[KEY];if(v)try{const d=JSON.parse(v);if(d.isl&&(d.ts||0)>(S.ts||0))load(d)}catch(e){}
+try{localStorage.setItem('ostrovki_test','1');localStorage.removeItem('ostrovki_test')}catch(e){if(!KV.db)say('Здесь сохранение недоступно ('+e.name+'). Скопируйте код города')}});
+addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});setInterval(()=>{if(!document.hidden)save()},10000);
 </script></body></html>
