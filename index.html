@@ -133,6 +133,8 @@ const rad=i=>(ISL[S.isl[i].s][1]+.75)*C,has=(i,x,z)=>Math.hypot(x,z)<=ISL[S.isl[
 const cells=i=>{const a=[];for(let x=-3;x<4;x++)for(let z=-3;z<4;z++)if(has(i,x,z))a.push([x,z]);return a};
 const edgeOk=(i,x,z,d)=>has(i,x,z)||(d?has(i,x-1,z):has(i,x,z-1));
 const KEY='ostrovki3';
+// в запись идут только простые данные: 3D-модели в городе вызывали переполнение стека
+function plain(v,skip){if(typeof v=='function')return;if(!v||typeof v!='object')return v;if(Array.isArray(v))return v.map(x=>plain(x,skip));const p=Object.getPrototypeOf(v);if(p!==Object.prototype&&p!==null)return;const o={};for(const k in v)if(!skip.includes(k))o[k]=plain(v[k],skip);return o}
 function mine(){return S.isl.filter(d=>!d.foe)}
 const fresh=()=>({money:2500,t:10,speed:1,w:0,isl:[{s:1,r:{'-2,1,0':2,'-1,1,0':2,'0,1,0':2,'1,1,0':2,'2,1,0':2},b:[{k:K('Пятиэтажка'),v:0,l:1,r:12,x:-1,z:0},{k:K('Продукты'),v:0,l:1,r:0,x:0,z:0},{k:K('Ветряк'),v:0,l:1,r:0,x:1,z:-1},{k:K('Скважина'),v:0,l:1,r:0,x:1,z:0}]}]});
 const KV=window.KV={db:null,mem:{},err:'',ready:0,
@@ -411,8 +413,8 @@ add(S.w==2&&e.pu>e.pg,'Холодно в доме','Энергия',10);
 add(d0()>6&&roads()<4,'Мало дорог','Дороги',8);e.q=q;e.happy=Math.max(0,Math.min(100,80-q.reduce((s,x)=>s+x[2],0)+Math.min(20,(c['Парк']||0)*5+(c['Магазины']||0)*3)+Math.min(10,c["Декор"]||0)-(S.w?4:0)));
 e.inc=3+Math.round(e.work*(.4+e.happy/100)*(S.w==1&&c['Ферма']?1.1:1)-e.up);if(e.inc<3)e.inc=3;if(S.noob)e.inc*=1.05;E=e}
 const d0=()=>S.isl.reduce((a,d)=>a+d.b.length,0),roads=()=>S.isl.reduce((a,d)=>a+Object.keys(d.r).length,0);
-const pack=()=>JSON.stringify(S,(k,v)=>['m','on','win','lights','I','sp','sy','anim','left','truck'].includes(k)?undefined:v);
-const save=()=>{if(window.noSave||!KV.ready||NET.on)return;try{S.ts=Date.now();KV.set(KEY,JSON.stringify(S,(k,v)=>['m','on','win','lights','anim','left'].includes(k)?undefined:v))}catch(e){KV.err=e.message}};
+const pack=()=>JSON.stringify(plain(S,['m','on','win','lights','I','sp','sy','anim','left','truck']));
+const save=()=>{if(window.noSave||!KV.ready||NET.on)return;try{S.ts=Date.now();KV.set(KEY,JSON.stringify(plain(S,['m','on','win','lights','I','sp','sy','anim','left'])))}catch(e){KV.err=e.message}};
 function news(t){S.log=[t,...(S.log||[])].slice(0,6);if(!S.quiet)say(t)}
 function ruin(b){b.broken=1;b.r=0;delete b.fire}
 let shake=0,storm=null,age=0;
@@ -628,8 +630,8 @@ look.lerp(goal,.1);if(S.pixel)goal.x+=nv[0]*dt*14;else th+=nv[0]*dt*1.4;dist=Mat
 requestAnimationFrame(loop);
 apply();
 const NET={on:0,vs:0,code:'',id:Math.random().toString(36).slice(2,9)};
-const shared=()=>JSON.stringify({isl:mine(),money:S.money,cars:S.cars||[],men:S.men||[]},(k,v)=>['m','on','win','lights','anim','left','truck'].includes(k)?undefined:v);
-const sig=()=>JSON.stringify([mine().map(d=>[d.s,d.r,d.cut,d.b.map(b=>[b.k,b.v,b.x,b.z,b.q,b.l,b.rot,b.end])]),S.cars,S.men]);
+const shared=()=>JSON.stringify(plain({isl:mine(),money:S.money,cars:S.cars||[],men:S.men||[]},['m','on','win','lights','I','sp','sy','anim','left','truck']));
+const sig=()=>JSON.stringify(plain([mine().map(d=>[d.s,d.r,d.cut,d.b.map(b=>[b.k,b.v,b.x,b.z,b.q,b.l,b.rot,b.end])]),S.cars,S.men],[]));
 function show(o){Object.assign(S,o);clean();INC.length=0;setPick(null);if(tab=='sel'||tab=='prop')tab='';restyle();calc();hud();sheet();NET.sig=sig()}
 async function fb(){if(NET.db)return;const u='https://www.gstatic.com/firebasejs/13.5.1/firebase-';const[a,f]=await Promise.all([import(u+'app.js'),import(u+'firestore.js')]);NET.f=f;NET.db=f.getFirestore(a.initializeApp({apiKey:"AIzaSyC7QGnlj414_pwm1A5RPJmSmYLbXCfEZ6s",authDomain:"games-2bac0.firebaseapp.com",projectId:"games-2bac0",appId:"1:525020419552:web:8533985ff9bba018dc0785"}))}
 const netErr=e=>say('Онлайн не работает: '+(e.code||e.message));
